@@ -1,0 +1,78 @@
+# ===========================
+# 1️⃣ Helm Secret Template
+# infra/helm/charts/insure/templates/secrets.yaml
+# ===========================
+apiVersion: v1
+kind: Secret
+metadata:
+  name: insure-secrets
+type: Opaque
+stringData:
+  ANALYTICS_ADMIN_ACCESS_CODE: {{ .Values.secrets.analyticsAdmin | quote }}
+  PAYSTACK_SECRET_KEY: {{ .Values.secrets.paystack | quote }}
+  MPESA_CONSUMER_KEY: {{ .Values.secrets.mpesaKey | quote }}
+  MPESA_CONSUMER_SECRET: {{ .Values.secrets.mpesaSecret | quote }}
+  FLUTTERWAVE_SECRET_KEY: {{ .Values.secrets.flutterwave | quote }}
+
+---
+
+# ===========================
+# 2️⃣ Deployment Snippet
+# Example: payments deployment
+# ===========================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: payments
+  template:
+    metadata:
+      labels:
+        app: payments
+    spec:
+      containers:
+        - name: payments
+          image: insure/platform:latest
+          envFrom:
+            - secretRef:
+                name: insure-secrets
+
+---
+
+# ===========================
+# 3️⃣ GitHub Actions Workflow
+# .github/workflows/deploy.yaml
+# ===========================
+name: Deploy Insure Platform
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Helm
+        uses: azure/setup-helm@v3
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v3
+      - name: Deploy Helm chart
+        env:
+          ANALYTICS_ADMIN_ACCESS_CODE: ${{ secrets.ANALYTICS_ADMIN_ACCESS_CODE }}
+          PAYSTACK_SECRET_KEY: ${{ secrets.PAYSTACK_SECRET_KEY }}
+          MPESA_CONSUMER_KEY: ${{ secrets.MPESA_CONSUMER_KEY }}
+          MPESA_CONSUMER_SECRET: ${{ secrets.MPESA_CONSUMER_SECRET }}
+          FLUTTERWAVE_SECRET_KEY: ${{ secrets.FLUTTERWAVE_SECRET_KEY }}
+        run: |
+          helm upgrade --install insure ./infra/helm/charts/insure \
+            --set secrets.analyticsAdmin=$ANALYTICS_ADMIN_ACCESS_CODE \
+            --set secrets.paystack=$PAYSTACK_SECRET_KEY \
+            --set secrets.mpesaKey=$MPESA_CONSUMER_KEY \
+            --set secrets.mpesaSecret=$MPESA_CONSUMER_SECRET \
+            --set secrets.flutterwave=$FLUTTERWAVE_SECRET_KEY
